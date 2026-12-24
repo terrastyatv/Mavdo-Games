@@ -1,0 +1,73 @@
+name: Build and verify MAV GAMES
+on:
+  push:
+    branches: [mav-windows-build]
+    paths: ['Launcher.cs', 'skin.png', '.github/workflows/mav-windows.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    outputs:
+      hash: ${{ steps.scan.outputs.hash }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Launcher.cs
+            /skin.png
+      - name: Compile x64 Windows Forms with framework libraries
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory out
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /checked+ /utf8output /codepage:65001 /out:out\MAV-GAMES.exe /resource:skin.png,skin.png /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll Launcher.cs
+          if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
+      - name: Scan executable with Microsoft Defender
+        id: scan
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $status=Get-MpComputerStatus
+          if (!$status.AntivirusEnabled -or !$status.AMServiceEnabled -or $status.AntivirusSignatureAge -gt 2) { throw 'Defender unavailable or outdated' }
+          $exe=(Resolve-Path out\MAV-GAMES.exe).Path
+          $hash=(Get-FileHash $exe).Hash
+          $tool=Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (!$tool) { $tool=Get-Item "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $tool.FullName -Scan -ScanType 3 -File $exe -DisableRemediation
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path $exe)) { throw 'Defender did not return a clean result' }
+          if (Get-MpThreatDetection | Where-Object { $_.Resources -like '*MAV-GAMES.exe*' }) { throw 'Defender detection' }
+          "Microsoft Defender signature version $($status.AntivirusSignatureVersion)"
+          "SHA256 $hash"
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+      - name: Check window, archive path protections and live GitHub release
+        shell: powershell
+        run: |
+          $p=Start-Process out\MAV-GAMES.exe -ArgumentList '--self-test' -PassThru
+          if (!$p.WaitForExit(60000) -or $p.ExitCode -ne 0) { throw "Self test failed $($p.ExitCode)" }
+          if ((Get-FileHash out\MAV-GAMES.exe).Hash -ne '${{ steps.scan.outputs.hash }}') { throw 'Binary changed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-launcher
+          path: out/MAV-GAMES.exe
+          if-no-files-found: error
+  publish:
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-launcher
+      - name: Verify scanned checksum and publish preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HASH: ${{ needs.verify.outputs.hash }}
+        run: |
+          set -eu
+          echo "$HASH  MAV-GAMES.exe" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create mav-games-v1.1.0 MAV-GAMES.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "MAV GAMES 1.1.0 for Windows x64" --notes "Unsigned Windows Forms preview. Built and scanned with Microsoft Defender on GitHub Actions. SHA-256 $HASH. Checks and logs https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Game installation and gameplay have not been tested end to end. Back up saves or mods inside the game directory before updating."
