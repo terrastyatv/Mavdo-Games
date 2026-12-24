@@ -14,19 +14,21 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 [assembly:AssemblyTitle("MAV GAMES")]
+[assembly:AssemblyCompany("MAV GAMES")]
+[assembly:AssemblyDescription("MAV GAMES")]
 [assembly:AssemblyProduct("MAV GAMES")]
-[assembly:AssemblyVersion("1.1.0.0")]
+[assembly:AssemblyVersion("1.1.1.0")]
 
 public class Asset { public string browser_download_url, digest; public long size; }
 public class Release { public string tag_name; public bool draft; public Asset[] assets; }
 public class Launcher : Form {
  const string Api="https://api.github.com/repos/terrastyatv/Mavdo-Games/releases?per_page=100";
- const string Site="https://project-oathlands.freedev.app/";
+ const string GameSite="https://project-oathlands.freedev.app/";
  const string Game="Beyond The Oathlands.exe";
  static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MAV Games","Oathlands");
  static readonly string Live=Path.Combine(Root,"game"), Old=Path.Combine(Root,"previous"), Stage=Path.Combine(Root,"staging"), Zip=Path.Combine(Root,"download.zip");
  static readonly HttpClient Http=new HttpClient { Timeout=TimeSpan.FromSeconds(30) };
- static readonly string[] Links={Site,"https://mavdo.freedev.app/","https://terrastya.freedev.app/","https://discord.gg/JzBnZBMWJn","https://www.youtube.com/@terrastya-ttv","https://www.twitch.tv/terras33"};
+ static readonly string[] Links={GameSite,"https://mavdo.freedev.app/","https://terrastya.freedev.app/","https://discord.gg/JzBnZBMWJn","https://www.youtube.com/@terrastya-ttv","https://www.twitch.tv/terras33"};
  static readonly string[] Names={"Game website","Mavdo website","Terrastya website","Discord","YouTube","Twitch"};
  readonly ContextMenuStrip MenuBox=new ContextMenuStrip();
  readonly System.Windows.Forms.Timer Poll=new System.Windows.Forms.Timer {Interval=180000};
@@ -79,7 +81,7 @@ public class Launcher : Form {
   }catch{asset=null;message="Cannot verify the latest release. Check your connection.";}
   finally{checking=false;Invalidate();}
   try{
-   var html=await Http.GetStringAsync(Site+"?page=news");
+   var html=await Http.GetStringAsync(GameSite+"?page=news");
    var titles=Regex.Matches(html,@"<h[234]\b[^>]*>(.*?)</h[234]>",RegexOptions.Singleline|RegexOptions.IgnoreCase,TimeSpan.FromSeconds(1)).Cast<Match>().Select(m=>WebUtility.HtmlDecode(Regex.Replace(m.Groups[1].Value,"<[^>]*>","")).Trim()).Where(t=>t.Length>4&&!t.Equals("Latest news",StringComparison.OrdinalIgnoreCase)).Distinct().Take(2).ToArray();
    if(titles.Length>0){headline=titles[0];second=titles.Length==2?titles[1]:"View all news  ↗";Invalidate();}
   }catch{/* Keep the official news link available offline. */}
@@ -139,6 +141,7 @@ public class Launcher : Form {
   return -1;
  }
  public Launcher(){
+  Icon=System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);ShowIcon=true;
   Text="MAV GAMES";FormBorderStyle=FormBorderStyle.None;AutoScaleMode=AutoScaleMode.None;ClientSize=new Size(1080,620);StartPosition=FormStartPosition.CenterScreen;
   DoubleBuffered=true;BackgroundImage=new Bitmap(Assembly.GetExecutingAssembly().GetManifestResourceStream("skin.png"));
   MenuBox.Items.Add("Repair game",null,async(s,e)=>await Maintain(false));
@@ -154,7 +157,7 @@ public class Launcher : Form {
    int k=Hit(e.X,e.Y);
    try{
     if(k==12)Close();else if(k==11)WindowState=FormWindowState.Minimized;
-    else if(k>=0&&k<=6)Process.Start(k==6?Site+"?page=news":Links[k]);
+    else if(k>=0&&k<=6)Process.Start(k==6?GameSite+"?page=news":Links[k]);
     else if(!busy&&!playing&&!checking){
      if(k==8)MenuBox.Show(this,880,470);
      if(k==7){
@@ -173,12 +176,12 @@ public class Launcher : Form {
  }
  [STAThread] public static int Main(string[] args){
   ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
-  Http.DefaultRequestHeaders.UserAgent.ParseAdd("MAV-Games/1.1");
+  Http.DefaultRequestHeaders.UserAgent.ParseAdd("MAV-Games/1.1.1");
   Application.EnableVisualStyles();
   if(args.Length==1&&args[0]=="--self-test"){
    string t;SelectAsset(Http.GetStringAsync(Api).GetAwaiter().GetResult(),out t);
    try{Safe(Root,@"..\escape");return 2;}catch(InvalidDataException){}
-   using(var form=new Launcher()){if(form.BackgroundImage.Width!=1080||form.Hit(850,550)!=7)return 3;}
+   using(var form=new Launcher()){if(form.Icon==null||Application.CompanyName!="MAV GAMES"||form.BackgroundImage.Width!=1080||form.Hit(850,550)!=7)return 3;}
    return 0;
   }
   bool first;using(var mutex=new Mutex(true,@"Local\MavGamesOathlandsLauncher",out first)){if(first)Application.Run(new Launcher());}

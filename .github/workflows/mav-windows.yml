@@ -2,7 +2,7 @@ name: Build and verify MAV GAMES
 on:
   push:
     branches: [mav-windows-build]
-    paths: ['Launcher.cs', 'skin.png', '.github/workflows/mav-windows.yml']
+    paths: ['Launcher.cs', 'skin.png', 'mav.ico', '.github/workflows/mav-windows.yml']
 permissions:
   contents: read
 jobs:
@@ -19,11 +19,12 @@ jobs:
           sparse-checkout: |
             /Launcher.cs
             /skin.png
+            /mav.ico
       - name: Compile x64 Windows Forms with framework libraries
         shell: powershell
         run: |
           New-Item -ItemType Directory out
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /checked+ /utf8output /codepage:65001 /out:out\MAV-GAMES.exe /resource:skin.png,skin.png /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll Launcher.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /win32icon:mav.ico /platform:x64 /optimize+ /checked+ /utf8output /codepage:65001 /out:out\MAV-GAMES.exe /resource:skin.png,skin.png /r:System.Net.Http.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll Launcher.cs
           if ($LASTEXITCODE -ne 0) { throw 'Compilation failed' }
       - name: Scan executable with Microsoft Defender
         id: scan
@@ -42,7 +43,7 @@ jobs:
           "Microsoft Defender signature version $($status.AntivirusSignatureVersion)"
           "SHA256 $hash"
           "hash=$hash" >> $env:GITHUB_OUTPUT
-      - name: Check window, archive path protections and live GitHub release
+      - name: Check icon, company name, window, archive path protections and live GitHub release
         shell: powershell
         run: |
           $p=Start-Process out\MAV-GAMES.exe -ArgumentList '--self-test' -PassThru
@@ -70,4 +71,4 @@ jobs:
           set -eu
           echo "$HASH  MAV-GAMES.exe" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-          gh release create mav-games-v1.1.0 MAV-GAMES.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "MAV GAMES 1.1.0 for Windows x64" --notes "Unsigned Windows Forms preview. Built and scanned with Microsoft Defender on GitHub Actions. SHA-256 $HASH. Checks and logs https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Game installation and gameplay have not been tested end to end. Back up saves or mods inside the game directory before updating."
+          gh release create mav-games-v1.1.1 MAV-GAMES.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "MAV GAMES 1.1.1 for Windows x64" --notes "MAV logo and MAV GAMES file properties. Unsigned Windows Forms preview. Built and scanned with Microsoft Defender on GitHub Actions. SHA-256 $HASH. Checks and logs https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Game installation and gameplay have not been tested end to end. Back up saves or mods inside the game directory before updating."
