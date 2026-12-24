@@ -1,0 +1,18 @@
+name: Windows security preflight
+on:
+  push:
+    branches: [mav-windows-build]
+    paths: ['.github/workflows/mav-preflight.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Verify build tools and Defender availability
+        shell: powershell
+        run: |
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, AntivirusSignatureVersion, AntivirusSignatureAge
+          Get-Command Get-FileHash
+          Get-Item "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          if (!(Get-MpComputerStatus).AntivirusEnabled) { throw 'Defender unavailable' }
